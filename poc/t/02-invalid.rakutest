@@ -1,0 +1,49 @@
+use Test;
+use JSON::Fast;
+use PoC::JSON::Grammar;
+
+# 不正な入力を拒否することを確認する。
+my $root = $*PROGRAM.parent.parent;
+
+my @inline =
+    # 空・空白のみ
+    '', ' ', "\n",
+    # 構造の破損
+    '{', '}', '[', ']', '{]', '[}', '{"x": 1,}', '[1,]', '[,1]', '[1,,2]',
+    '{"x" 1}', '{"x":}', '{:1}', '{"x": 1 "y": 2}', '[1 2]', '{1: 2}',
+    '{x: 1}', "\{'x': 1}", '1 2', '[] []',
+    # 数値
+    '01', '-01', '1.', '.5', '+1', '1e', '1e+', '0x10', '- 1', '--1',
+    'NaN', 'Infinity', '-Infinity', '١', # U+0661（アラビア数字）は \d には一致するが JSON の数字ではない
+    # リテラル
+    'tru', 'True', 'nul', 'NULL', 'falsey',
+    # 文字列
+    '"abc', 'abc"', "'abc'", '"\q"', '"\u12"', '"\u12G4"', '"\x41"',
+    "\"\x01\"", "\"tab\there\"", "\"line\nbreak\"", "\"cr\rhere\"", "\"crlf\r\nhere\"",
+    # RFC が許さない空白
+    "\x0B1", "\x0C1", "\x[A0]1", "\x[3000]1", "\x[FEFF]1",
+;
+
+for @inline -> $src {
+    nok PoC::JSON::Grammar.parse($src), "rejects {$src.raku}";
+}
+
+# 既知の制約：Raku の Str は書記素（NFG）単位のため、結合文字が直前の構文文字と
+# 1 書記素にまとまると、コードポイント単位の RFC 8259 とは判定が食い違う。
+# README の「既知の制約」を参照。
+todo 'NFG: backslash + combining mark becomes one grapheme and is read as an unescaped char';
+nok PoC::JSON::Grammar.parse("\"\\\x[0301]n\""), 'rejects a backslash followed by a combining mark';
+todo 'NFG: closing quote + combining mark is no longer a quote';
+nok PoC::JSON::Grammar.parse("\"a\"\x[0301]\""), 'rejects a combining mark after a closing quote';
+
+# Phase 3 の回復対象の入力は、strict 以外すべて厳密解析では拒否されること。
+for from-json($root.add('corpus/phase3-cases.json').slurp).list -> %case {
+    if %case<id> eq 'strict' {
+        ok PoC::JSON::Grammar.parse(%case<input>), "phase3 %case<id>: accepted";
+    }
+    else {
+        nok PoC::JSON::Grammar.parse(%case<input>), "phase3 %case<id>: rejected";
+    }
+}
+
+done-testing;

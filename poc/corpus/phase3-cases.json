@@ -1,0 +1,10 @@
+[
+  { "id": "strict",            "input": "{\"x\": 123}",          "expect": "厳密解析と等価" },
+  { "id": "missing-close",     "input": "{\"x\": 123",           "expect": "末尾の閉じ括弧欠落への対応" },
+  { "id": "unterminated-str",  "input": "{\"x\": \"abc",         "expect": "未完了の文字列の隔離" },
+  { "id": "missing-value",     "input": "{\"x\": }",             "expect": "値の欠落への対応" },
+  { "id": "missing-separator", "input": "{\"x\" 123}",           "expect": "区切りの欠落への対応" },
+  { "id": "trailing-comma",    "input": "{\"x\": 1,}",           "expect": "余分な区切りへの対応" },
+  { "id": "garbage-value",     "input": "{\"x\": ???, \"y\": 2}", "expect": "値を隔離し後続 member を保存" },
+  { "id": "nested-broken",     "input": "{\"x\": [1, 2, }",      "expect": "入れ子の破損と外側への波及" }
+]

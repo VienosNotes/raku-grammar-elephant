@@ -1,0 +1,52 @@
+use Test;
+use JSON::Fast;
+use PoC::JSON::Grammar;
+use PoC::JSON::Actions;
+
+# 正しい JSON を受理し、Actions の結果が JSON::Fast の from-json と一致することを確認する。
+my $root = $*PROGRAM.parent.parent;
+
+my @inline =
+    # スカラー値（RFC 8259 では最上位にスカラー値を置ける）
+    'true', 'false', 'null', '0', '-0', '1', '-1', '10', '1.5', '-0.0',
+    '1e3', '1E3', '1e+3', '1e-3', '1.25e-10', '12345678901234567890',
+    '""', '"abc"', '"a\"b"', '"\\\\"', '"\/"', '"\b\f\n\r\t"',
+    '"\u0041"', '"\u00e9\u3042"', '"\ud83d\ude00"', '"日本語"',
+    # 構造
+    '{}', '[]', '{"x": 1}', '[1, 2, 3]', '{"a": {"b": {"c": []}}}',
+    '[[], {}, [[]], [{}]]', '{"x": [1, {"y": null}], "z": "w"}',
+    # 重複したキー（文法上は正しい）
+    '{"x": 1, "x": 2}',
+    # 空白：RFC が許すのは SP, HT, LF, CR のみ
+    " \t\n\r 1 \t\n\r ", "\{ \"x\" \t:\n 1 \r, \"y\" : 2 }", "[\n1\n,\n2\n]",
+    # CR LF は Raku では 1 書記素になるが、空白として受理されること
+    "\{\r\n\"x\": 1\r\n}",
+;
+
+for @inline -> $src {
+    my $m = PoC::JSON::Grammar.parse($src, actions => PoC::JSON::Actions);
+    ok $m, "accepts {$src.raku}";
+    is-deeply $m.made, from-json($src), "value of {$src.raku} matches JSON::Fast"
+        if $m;
+}
+
+# U+2028 / U+2029 / U+0085 は JavaScript などでは改行扱いだが、JSON の文字列では
+# エスケープなしで許される。
+for "\"a\x[2028]b\"", "\"a\x[2029]b\"", "\"a\x[85]b\"" -> $src {
+    ok PoC::JSON::Grammar.parse($src), "accepts {$src.raku}";
+}
+
+# 既知の制約（README 参照）：開き引用符の直後に結合文字があると、
+# 引用符と結合文字が 1 書記素になり、文字列の開始として認識されない。
+todo 'NFG: opening quote + combining mark becomes one grapheme';
+ok PoC::JSON::Grammar.parse("\"\x[0301]\""), 'accepts a string that starts with a combining mark';
+
+for $root.add('corpus/valid').dir(test => / '.json' $ /).sort -> $file {
+    my $src = $file.slurp;
+    my $m = PoC::JSON::Grammar.parse($src, actions => PoC::JSON::Actions);
+    ok $m, "accepts corpus file $file.basename()";
+    is-deeply $m.made, from-json($src), "value of $file.basename() matches JSON::Fast"
+        if $m;
+}
+
+done-testing;

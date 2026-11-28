@@ -1,0 +1,19 @@
+#!/usr/bin/env raku
+#| 厳密な JSON Grammar で入力を解析し、位置情報付きの CST を出力する。
+#| 不正な入力は拒否し、終了コード 1 を返す。
+use PoC::JSON::Grammar;
+use PoC::CST;
+
+sub MAIN(
+    Str $file = '-',                 #= 入力ファイル（- または省略で標準入力）
+    Str :$format where 'tree' | 'json' = 'tree',  #= 出力形式（tree か json）
+) {
+    my $source = $file eq '-' ?? $*IN.slurp !! $file.IO.slurp;
+    my $m = PoC::JSON::Grammar.parse($source);
+    unless $m {
+        note "error: not valid JSON (RFC 8259): $file";
+        exit 1;
+    }
+    my $tree = cst($m);
+    say $format eq 'json' ?? render-json($tree) !! render-tree($tree);
+}

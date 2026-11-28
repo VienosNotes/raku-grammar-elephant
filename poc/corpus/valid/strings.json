@@ -1,0 +1,8 @@
+{
+  "plain": "hello",
+  "escapes": "quote \" backslash \\ slash \/ \b\f\n\r\t",
+  "unicode": "é あ 😀",
+  "raw-unicode": "日本語 é 😀",
+  "empty": "",
+  "looks-like-syntax": "{\"x\": [1, 2,}"
+}

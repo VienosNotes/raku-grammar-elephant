@@ -1,0 +1,58 @@
+use Test;
+use JSON::Fast;
+use PoC::JSON::Grammar;
+use PoC::CST;
+
+my $root = $*PROGRAM.parent.parent;
+
+# §3.1 の例の正常版について、CST の形と位置を確認する。
+{
+    my $src = '{"x": 1, "y": 123}';
+    my $tree = cst(PoC::JSON::Grammar.parse($src));
+    is render-tree($tree), q:to/END/.chomp, 'tree rendering';
+        TOP [0, 18)
+        └── value [0, 18)
+            └── object [0, 18)
+                ├── member [1, 7)
+                │   ├── string [1, 4) "\"x\""
+                │   └── value [6, 7)
+                │       └── number [6, 7) "1"
+                └── member [9, 17)
+                    ├── string [9, 12) "\"y\""
+                    └── value [14, 17)
+                        └── number [14, 17) "123"
+        END
+    is-deeply from-json(render-json($tree)), $tree.to-data, 'JSON rendering round-trips';
+}
+
+# すべての正しい入力について、CST の不変条件を確認する。
+#   - 区間は半開区間 [from, to) で、text は入力のその範囲と一致する
+#   - 子は親の区間に含まれ、位置順に並び、互いに重ならない
+sub check-invariants(Node $n, Str $src) {
+    return False unless 0 <= $n.from <= $n.to <= $src.chars;
+    return False unless $n.text eq $src.substr($n.from, $n.to - $n.from);
+    my $cursor = $n.from;
+    for $n.children -> $c {
+        return False unless $c.from >= $cursor && $c.to <= $n.to;
+        $cursor = $c.to;
+        return False unless check-invariants($c, $src);
+    }
+    True
+}
+
+for $root.add('corpus/valid').dir(test => / '.json' $ /).sort -> $file {
+    my $src = $file.slurp;
+    ok check-invariants(cst(PoC::JSON::Grammar.parse($src)), $src),
+        "CST invariants hold for $file.basename()";
+}
+
+# 位置の単位は書記素（grapheme）である。CR LF と結合文字は 1 単位として数える。
+{
+    my $src = "[\r\n\"e\x[301]\"]";
+    my $tree = cst(PoC::JSON::Grammar.parse($src));
+    my $string = $tree.children[0].children[0].children[0].children[0];
+    is $string.name, 'string', 'found the string node';
+    is ($string.from, $string.to), (2, 5), 'positions are grapheme offsets';
+}
+
+done-testing;
